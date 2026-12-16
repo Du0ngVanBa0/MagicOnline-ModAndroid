@@ -1,0 +1,12 @@
+.gradle/
+.kotlin/
+.idea/
+app/build/
+build/
+output/
+*.apk
+app/src/main/assets/base_game.apk
+local.properties
+*.iml
+captures/
+.cxx/
