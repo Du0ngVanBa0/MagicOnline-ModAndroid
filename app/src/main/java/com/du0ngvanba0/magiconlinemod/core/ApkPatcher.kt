@@ -7,13 +7,18 @@ import android.os.Environment
 import android.provider.MediaStore
 import com.android.apksig.ApkSigner
 import java.io.BufferedOutputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.FilterOutputStream
 import java.io.OutputStream
-import java.security.KeyStore
+import java.security.KeyFactory
+import java.security.MessageDigest
 import java.security.PrivateKey
+import java.security.Signature
+import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
+import java.security.spec.PKCS8EncodedKeySpec
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -35,6 +40,7 @@ object ApkPatcher {
     private class CountingOutputStream(out: OutputStream) : FilterOutputStream(out) {
         var count: Long = 0L
             private set
+        private var isClosed = false
 
         override fun write(b: Int) {
             out.write(b)
@@ -44,6 +50,12 @@ object ApkPatcher {
         override fun write(b: ByteArray, off: Int, len: Int) {
             out.write(b, off, len)
             count += len
+        }
+
+        override fun close() {
+            if (isClosed) return
+            isClosed = true
+            super.close()
         }
     }
 
@@ -188,40 +200,38 @@ object ApkPatcher {
     ) {
         val written = HashSet<String>()
         ZipFile(baseApk).use { zf ->
-            CountingOutputStream(BufferedOutputStream(FileOutputStream(outUnsigned), 131072)).use { cos ->
-                ZipOutputStream(cos).use { zos ->
-                    zos.setLevel(Deflater.DEFAULT_COMPRESSION)
-                    val entries = zf.entries()
-                    while (entries.hasMoreElements()) {
-                        val ent = entries.nextElement()
-                        val name = ent.name
-                        // Strip old signature files so apksig signs cleanly
-                        if (isSignatureEntry(name)) continue
-                        if (!written.add(name)) continue
+            val cos = CountingOutputStream(BufferedOutputStream(FileOutputStream(outUnsigned), 131072))
+            ZipOutputStream(cos).use { zos ->
+                zos.setLevel(Deflater.DEFAULT_COMPRESSION)
+                val entries = zf.entries()
+                while (entries.hasMoreElements()) {
+                    val ent = entries.nextElement()
+                    val name = ent.name
+                    // Strip old signature files so apksig signs cleanly
+                    if (isSignatureEntry(name)) continue
+                    if (!written.add(name)) continue
 
-                        val overrideBytes = overrides[name]
-                        if (overrideBytes != null) {
-                            val store = noCompressAssets.contains(name) || ent.method == ZipEntry.STORED
-                            writeEntryBytes(zos, cos, name, overrideBytes, store)
-                        } else if (ent.isDirectory) {
-                            continue
-                        } else {
-                            val data = zf.getInputStream(ent).use { it.readBytes() }
-                            val forceStore = (name == "resources.arsc") ||
-                                (ent.method == ZipEntry.STORED) ||
-                                noCompressAssets.contains(name)
-                            writeEntryBytes(zos, cos, name, data, forceStore)
-                        }
+                    val overrideBytes = overrides[name]
+                    if (overrideBytes != null) {
+                        val store = noCompressAssets.contains(name) || ent.method == ZipEntry.STORED
+                        writeEntryBytes(zos, cos, name, overrideBytes, store)
+                    } else if (ent.isDirectory) {
+                        continue
+                    } else {
+                        val data = zf.getInputStream(ent).use { it.readBytes() }
+                        val forceStore = (name == "resources.arsc") ||
+                            (ent.method == ZipEntry.STORED) ||
+                            noCompressAssets.contains(name)
+                        writeEntryBytes(zos, cos, name, data, forceStore)
                     }
+                }
 
-                    // Write any brand-new entries (e.g. mod_bgm_1.mp3)
-                    for ((name, bytes) in overrides) {
-                        if (written.add(name)) {
-                            val store = noCompressAssets.contains(name) || name.endsWith(".mp3")
-                            writeEntryBytes(zos, cos, name, bytes, store)
-                        }
+                // Write any brand-new entries (e.g. mod_bgm_1.mp3)
+                for ((name, bytes) in overrides) {
+                    if (written.add(name)) {
+                        val store = noCompressAssets.contains(name) || name.endsWith(".mp3")
+                        writeEntryBytes(zos, cos, name, bytes, store)
                     }
-                    zos.finish()
                 }
             }
         }
@@ -271,25 +281,145 @@ object ApkPatcher {
     }
 
     private fun signApk(context: Context, inputApk: File, outputApk: File) {
-        val ks = KeyStore.getInstance("PKCS12")
-        context.assets.open("game_mod_key.p12").use { stream ->
-            ks.load(stream, "magicmod2026".toCharArray())
+        val pk8Bytes = context.assets.open("game_mod_key.pk8").use { it.readBytes() }
+        val privateKey: PrivateKey = KeyFactory.getInstance("RSA")
+            .generatePrivate(PKCS8EncodedKeySpec(pk8Bytes))
+        val cert: X509Certificate = context.assets.open("game_mod_cert.der").use { stream ->
+            CertificateFactory.getInstance("X.509").generateCertificate(stream) as X509Certificate
         }
-        val alias = "modkey"
-        val privateKey = ks.getKey(alias, "magicmod2026".toCharArray()) as PrivateKey
-        val chain = ks.getCertificateChain(alias).map { it as X509Certificate }
+        val chain = listOf(cert)
 
-        val signerConfig = ApkSigner.SignerConfig.Builder("MODKEY", privateKey, chain).build()
-        val signer = ApkSigner.Builder(listOf(signerConfig))
-            .setInputApk(inputApk)
-            .setOutputApk(outputApk)
-            .setV1SigningEnabled(true)
-            .setV2SigningEnabled(true)
-            .setV3SigningEnabled(true)
-            .setMinSdkVersion(21)
-            .build()
-        signer.sign()
+        try {
+            if (Build.VERSION.SDK_INT >= 24) {
+                val signerConfig = ApkSigner.SignerConfig.Builder("MODKEY", privateKey, chain).build()
+                val signer = ApkSigner.Builder(listOf(signerConfig))
+                    .setInputApk(inputApk)
+                    .setOutputApk(outputApk)
+                    .setV1SigningEnabled(true)
+                    .setV2SigningEnabled(true)
+                    .setV3SigningEnabled(true)
+                    .setMinSdkVersion(21)
+                    .build()
+                signer.sign()
+                return
+            }
+        } catch (_: LinkageError) {
+            // Fall through to pure-Kotlin v1 JAR signer on legacy Android 5-6 (API 21-23)
+        }
+        signApkV1Jar(inputApk, outputApk, privateKey, cert)
     }
+
+    private fun signApkV1Jar(
+        inputApk: File,
+        outputApk: File,
+        privateKey: PrivateKey,
+        cert: X509Certificate
+    ) {
+        val sha256 = MessageDigest.getInstance("SHA-256")
+        val manifestBuf = StringBuilder("Manifest-Version: 1.0\r\nCreated-By: MagicOnline Mod Studio\r\n\r\n")
+        val sfEntriesBuf = StringBuilder()
+
+        ZipFile(inputApk).use { zf ->
+            val cos = CountingOutputStream(BufferedOutputStream(FileOutputStream(outputApk), 131072))
+            ZipOutputStream(cos).use { zos ->
+                zos.setLevel(Deflater.DEFAULT_COMPRESSION)
+                val entries = zf.entries()
+                while (entries.hasMoreElements()) {
+                    val ent = entries.nextElement()
+                    if (ent.isDirectory || isSignatureEntry(ent.name)) continue
+                    val data = zf.getInputStream(ent).use { it.readBytes() }
+                    val stored = ent.method == ZipEntry.STORED
+                    writeEntryBytes(zos, cos, ent.name, data, stored)
+
+                    val digestB64 = android.util.Base64.encodeToString(sha256.digest(data), android.util.Base64.NO_WRAP)
+                    val section = "Name: ${ent.name}\r\nSHA-256-Digest: $digestB64\r\n\r\n"
+                    manifestBuf.append(section)
+                    val secDigestB64 = android.util.Base64.encodeToString(
+                        sha256.digest(section.toByteArray(Charsets.UTF_8)),
+                        android.util.Base64.NO_WRAP
+                    )
+                    sfEntriesBuf.append("Name: ${ent.name}\r\nSHA-256-Digest: $secDigestB64\r\n\r\n")
+                }
+
+                val manifestBytes = manifestBuf.toString().toByteArray(Charsets.UTF_8)
+                val manifestDigestB64 = android.util.Base64.encodeToString(sha256.digest(manifestBytes), android.util.Base64.NO_WRAP)
+                val sfStr = "Signature-Version: 1.0\r\nCreated-By: MagicOnline Mod Studio\r\nSHA-256-Digest-Manifest: $manifestDigestB64\r\n\r\n$sfEntriesBuf"
+                val sfBytes = sfStr.toByteArray(Charsets.UTF_8)
+
+                val sig = Signature.getInstance("SHA256withRSA").apply {
+                    initSign(privateKey)
+                    update(sfBytes)
+                }.sign()
+                val rsaBlock = buildPkcs7SignedData(cert, sig)
+
+                writeEntryBytes(zos, cos, "META-INF/MANIFEST.MF", manifestBytes, false)
+                writeEntryBytes(zos, cos, "META-INF/MODKEY.SF", sfBytes, false)
+                writeEntryBytes(zos, cos, "META-INF/MODKEY.RSA", rsaBlock, false)
+            }
+        }
+    }
+
+    private fun buildPkcs7SignedData(cert: X509Certificate, sigBytes: ByteArray): ByteArray {
+        val sha256AlgId = derSeq(derOid(0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01), derNull())
+        val rsaAlgId = derSeq(derOid(0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x01, 0x01), derNull())
+        val digestAlgs = derSet(sha256AlgId)
+        val encapContentInfo = derSeq(derOid(0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x07, 0x01))
+        val certsTag = derTag(0xA0, cert.encoded)
+
+        val issuerBytes = cert.issuerX500Principal.encoded
+        val serialBytes = derInt(cert.serialNumber.toByteArray())
+        val sid = derSeq(issuerBytes, serialBytes)
+
+        val signerInfo = derSeq(
+            derInt(byteArrayOf(1)),
+            sid,
+            sha256AlgId,
+            rsaAlgId,
+            derOctet(sigBytes)
+        )
+        val signedData = derSeq(
+            derInt(byteArrayOf(1)),
+            digestAlgs,
+            encapContentInfo,
+            certsTag,
+            derSet(signerInfo)
+        )
+        return derSeq(
+            derOid(0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x07, 0x02),
+            derTag(0xA0, signedData)
+        )
+    }
+
+    private fun derTag(tag: Int, content: ByteArray): ByteArray {
+        val out = ByteArrayOutputStream()
+        out.write(tag)
+        val len = content.size
+        when {
+            len < 128 -> out.write(len)
+            len < 256 -> { out.write(0x81); out.write(len) }
+            len < 65536 -> { out.write(0x82); out.write(len ushr 8); out.write(len and 0xFF) }
+            else -> { out.write(0x83); out.write(len ushr 16); out.write((len ushr 8) and 0xFF); out.write(len and 0xFF) }
+        }
+        out.write(content)
+        return out.toByteArray()
+    }
+
+    private fun derSeq(vararg parts: ByteArray): ByteArray {
+        val b = ByteArrayOutputStream()
+        parts.forEach { b.write(it) }
+        return derTag(0x30, b.toByteArray())
+    }
+
+    private fun derSet(vararg parts: ByteArray): ByteArray {
+        val b = ByteArrayOutputStream()
+        parts.forEach { b.write(it) }
+        return derTag(0x31, b.toByteArray())
+    }
+
+    private fun derInt(bytes: ByteArray): ByteArray = derTag(0x02, bytes)
+    private fun derOctet(bytes: ByteArray): ByteArray = derTag(0x04, bytes)
+    private fun derNull(): ByteArray = byteArrayOf(0x05, 0x00)
+    private fun derOid(vararg raw: Int): ByteArray = derTag(0x06, raw.map { it.toByte() }.toByteArray())
 
     private fun copyToPublicDownloads(context: Context, src: File, displayName: String): Boolean {
         return try {

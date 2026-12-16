@@ -292,13 +292,34 @@ object RemoteSync {
     }
 
     fun launchApkInstaller(context: Context, apkFile: File) {
-        val uri: Uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apkFile)
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, "application/vnd.android.package-archive")
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            val uri: Uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apkFile)
+            } else {
+                val extDir = context.externalCacheDir ?: context.cacheDir
+                val shareFile = if (apkFile.parentFile?.absolutePath == extDir.absolutePath) {
+                    apkFile
+                } else {
+                    File(extDir, apkFile.name).also { dst ->
+                        apkFile.copyTo(dst, overwrite = true)
+                    }
+                }
+                shareFile.setReadable(true, false)
+                Uri.fromFile(shareFile)
+            }
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        } catch (t: Throwable) {
+            android.widget.Toast.makeText(
+                context,
+                L10n.t("Không thể mở trình cài APK: ${t.message}", "Failed to open APK installer: ${t.message}"),
+                android.widget.Toast.LENGTH_LONG
+            ).show()
         }
-        context.startActivity(intent)
     }
 
     fun compareVersions(a: String, b: String): Int {

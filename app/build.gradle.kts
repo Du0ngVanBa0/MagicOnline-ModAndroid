@@ -39,7 +39,7 @@ android {
     }
 
     androidResources {
-        noCompress += listOf("apk", "p12", "tsv")
+        noCompress += listOf("apk", "p12", "pk8", "der", "tsv")
     }
 
     buildFeatures {
@@ -84,5 +84,5 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.android.material:material:1.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
-    implementation("com.android.tools.build:apksig:8.5.2")
+    implementation("com.android.tools.build:apksig:4.2.2")
 }
