@@ -136,13 +136,6 @@ fun EditorScreen(args: EditorArgs, state: AppState, onBack: () -> Unit) {
             withContext(Dispatchers.IO) {
                 cat.saveCustomBitmap(activeHash, out)
                 if (args.category == "KhungSao") GameFrames.invalidateCaches()
-                if (!editingAlt && args.altHash.isNotEmpty() && !cat.isHashModified(args.altHash)) {
-                    val side = minOf(out.width, out.height)
-                    val cx = (out.width - side) / 2
-                    val cy = ((out.height - side) * 0.15f).toInt().coerceIn(0, out.height - side)
-                    val av = Bitmap.createScaledBitmap(Bitmap.createBitmap(out, cx, cy, side, side), args.altW, args.altH, true)
-                    cat.saveCustomBitmap(args.altHash, av)
-                }
             }
             unsavedPortraitEdit = false
             state.bumpMods()
@@ -384,17 +377,39 @@ fun EditorScreen(args: EditorArgs, state: AppState, onBack: () -> Unit) {
                         ) {
                             Text(L10n.t("Xem trước", "Preview"), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
+                        if (editingAlt) {
+                            OutlinedButton(
+                                onClick = {
+                                    scope.launch {
+                                        val pBmp = withContext(Dispatchers.IO) { cat.loadCurrentBitmap(args.primaryHash) }
+                                        if (pBmp != null) {
+                                            removeBlack = false
+                                            applyBitmap(pBmp, keepExactIfSameSize = false)
+                                            Toast.makeText(
+                                                ctx,
+                                                L10n.t("Đã nạp ảnh chân dung — hãy zoom chọn khuôn mặt!", "Loaded portrait — zoom to frame the face!"),
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                    }
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                            ) {
+                                Text(L10n.t("Từ chân dung", "From portrait"), fontSize = 11.sp)
+                            }
+                        }
                         Button(
                             onClick = {
                                 val cleanHint = args.name.replace(Regex("\\s*\\(\\d+★\\)"), "").trim()
                                 state.push(Screen.Gallery(pickMode = true, hint = cleanHint) { bigF, faceF ->
-                                    val chosen = if (editingAlt && faceF != null) faceF else bigF
+                                    val chosen = bigF ?: faceF
                                     if (chosen != null) {
                                         scope.launch {
                                             val bmp = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(chosen.absolutePath) }
                                             if (bmp != null) {
                                                 removeBlack = false
-                                                applyBitmap(bmp, keepExactIfSameSize = true)
+                                                applyBitmap(bmp, keepExactIfSameSize = !editingAlt)
                                                 val cv = cropViewRef
                                                 withContext(Dispatchers.IO) {
                                                     cv?.renderOutputBitmap()?.let { cat.saveCustomBitmap(activeHash, it) }
@@ -423,7 +438,7 @@ fun EditorScreen(args: EditorArgs, state: AppState, onBack: () -> Unit) {
                             shape = RoundedCornerShape(10.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
                         ) {
-                            Text(L10n.t("Từ máy", "Pick"), fontSize = 11.sp)
+                            Text(L10n.t("Tải lên", "Upload"), fontSize = 11.sp)
                         }
                     }
 

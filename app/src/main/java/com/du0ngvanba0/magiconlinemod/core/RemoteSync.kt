@@ -224,7 +224,7 @@ object RemoteSync {
                         latestVersion = tag,
                         apkDownloadUrl = apkUrl,
                         htmlUrl = obj.optString("html_url", apkUrl),
-                        releaseNotes = obj.optString("body", ""),
+                        releaseNotes = pickLocalizedReleaseNotes(obj.optString("body", "")),
                         forceUpdate = true
                     )
                 }
@@ -249,6 +249,17 @@ object RemoteSync {
         } catch (_: Throwable) {}
 
         return null
+    }
+
+    private fun pickLocalizedReleaseNotes(rawBody: String): String {
+        val text = rawBody.trim()
+        if (text.isEmpty()) return ""
+        val sepIdx = text.indexOf("\n---")
+        if (sepIdx < 0) return text
+        val viPart = text.substring(0, sepIdx).trim()
+        val enRaw = text.substring(sepIdx + 4).trim().trimStart('-').trim()
+        val enPart = enRaw.replace(Regex("^##\\s*English Release Notes\\s*\\n*", RegexOption.IGNORE_CASE), "").trim()
+        return if (L10n.isEnglish && enPart.isNotEmpty()) enPart else viPart
     }
 
     fun downloadUpdateApk(

@@ -110,17 +110,8 @@ fun AssetsScreen(state: AppState) {
             catOk && (q.isEmpty() || it.name.lowercase().contains(q) || it.subType.lowercase().contains(q) ||
                 it.relPath.lowercase().contains(q) || (it.star > 0 && "${it.star}*".contains(q)))
         }
-        val grouped = LinkedHashMap<String, MutableList<AssetItem>>()
-        for (it in raw) {
-            val gKey = if (it.isHero) "${it.hashFile}|${it.altHashFile}" else "${it.category}|${it.id}|${it.hashFile}"
-            grouped.getOrPut(gKey) { ArrayList() }.add(it)
-        }
-        grouped.values.map { list ->
-            val best = list.maxByOrNull { it.star } ?: list[0]
-            val stars = list.map { it.star }.filter { it > 0 }
-            val minS = stars.minOrNull() ?: best.star
-            val maxS = stars.maxOrNull() ?: best.star
-            DisplayAssetRow(best, minS, maxS, minS > 0 && maxS > minS)
+        raw.map { item ->
+            DisplayAssetRow(item, item.star, item.star, false)
         }
     }
 

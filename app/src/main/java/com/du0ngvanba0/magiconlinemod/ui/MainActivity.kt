@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -438,7 +439,18 @@ private fun MainShell(versionName: String) {
             onDismissRequest = { if (!info.forceUpdate) state.updateInfo = null },
             title = { Text(L10n.t("Có bản cập nhật mới v${info.latestVersion}", "Update Available v${info.latestVersion}"), fontWeight = FontWeight.Bold) },
             text = {
-                Text(L10n.t("Phiên bản hiện tại: v$versionName\n\n", "Current version: v$versionName\n\n") + info.releaseNotes.take(500))
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 280.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    Text(
+                        L10n.t("Phiên bản hiện tại: v$versionName\n\n", "Current version: v$versionName\n\n") + info.releaseNotes,
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             },
             confirmButton = {
                 Button(onClick = {
