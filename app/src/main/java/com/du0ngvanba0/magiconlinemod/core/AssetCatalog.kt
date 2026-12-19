@@ -171,8 +171,12 @@ class AssetCatalog(private val context: Context) {
                         expectSize = cols[9].trim(),
                         notes = if (cols.size > 10) cols[10].trim() else ""
                     )
-                    // Deduplicate identical hero visual hashes (e.g. Misaki 5*/6*/7* sharing same file)
-                    val dedupKey = "${item.category}|${item.hashFile}|${item.altHashFile}|${item.star}|${item.name}"
+                    // Distinct hero IDs can refer to the same artwork.
+                    val dedupKey = if (item.isHero) {
+                        "${item.category}|${item.id}"
+                    } else {
+                        "${item.category}|${item.hashFile}|${item.altHashFile}|${item.star}|${item.name}"
+                    }
                     if (seen.add(dedupKey)) {
                         loaded.add(item)
                     }
