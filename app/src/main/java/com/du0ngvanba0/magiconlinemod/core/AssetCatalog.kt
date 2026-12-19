@@ -22,7 +22,8 @@ data class AssetItem(
     val altRelPath: String,
     val altHashFile: String,
     val expectSize: String,
-    val notes: String
+    val notes: String,
+    val skinFile: String? = null
 ) {
     val isHero: Boolean get() = category == "NhanVat"
     val isAudio: Boolean get() = category == "AmThanh"
@@ -77,6 +78,9 @@ class AssetCatalog(private val context: Context) {
     @Volatile
     var items: List<AssetItem> = emptyList()
         private set
+
+    @Volatile
+    private var stockSkinHashes: Map<String, String> = emptyMap()
 
     @Volatile
     private var zipFile: ZipFile? = null
@@ -183,7 +187,23 @@ class AssetCatalog(private val context: Context) {
                 }
             }
         }
-        items = loaded
+        val sharedArt = loaded.filter { it.isHero && it.hashFile.isNotEmpty() && it.altHashFile.isNotEmpty() }
+            .groupBy { it.hashFile to it.altHashFile }
+            .filterValues { group -> group.map { it.star }.distinct().size > 1 }
+
+        val stockHashes = HashMap<String, String>()
+        val resolvedItems = loaded.map { item ->
+            if (!item.isHero || (item.hashFile to item.altHashFile) !in sharedArt) return@map item
+            val id = item.id.toIntOrNull()?.takeIf { it > 0 } ?: return@map item
+            val skinFile = "studio_hero_$id.png"
+            val portrait = TamgCrypto.md5Hex("images/bigFace/$skinFile")
+            val avatar = TamgCrypto.md5Hex("images/face/$skinFile")
+            stockHashes[portrait] = item.hashFile
+            stockHashes[avatar] = item.altHashFile
+            item.copy(hashFile = portrait, altHashFile = avatar, skinFile = skinFile)
+        }
+        stockSkinHashes = stockHashes
+        items = resolvedItems
     }
 
     private fun getZip(): ZipFile {
@@ -224,10 +244,11 @@ class AssetCatalog(private val context: Context) {
 
     fun readStockAssetBytes(hash: String): ByteArray? {
         if (hash.isEmpty()) return null
+        val stockHash = stockSkinHashes[hash] ?: hash
         return synchronized(zipLock) {
             try {
                 val z = getZip()
-                val ent = z.getEntry("assets/$hash") ?: return@synchronized null
+                val ent = z.getEntry("assets/$stockHash") ?: return@synchronized null
                 z.getInputStream(ent).use { it.readBytes() }
             } catch (_: Throwable) {
                 null
@@ -239,6 +260,11 @@ class AssetCatalog(private val context: Context) {
         if (hash.isEmpty()) return null
         val custom = File(customDir, hash)
         if (custom.exists()) return custom.readBytes()
+        val stockHash = stockSkinHashes[hash]
+        if (stockHash != null) {
+            val sharedCustom = File(customDir, stockHash)
+            if (sharedCustom.exists()) return sharedCustom.readBytes()
+        }
         return readStockAssetBytes(hash)
     }
 

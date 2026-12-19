@@ -75,6 +75,10 @@ object ApkPatcher {
 
         // 1. Collect all custom asset overrides (skins, UI, individual audio)
         val customFiles = catalog.getAllModifiedHashes()
+        val heroSkins = catalog.items.filter { item ->
+            item.skinFile != null && (item.hashFile in customFiles || item.altHashFile in customFiles)
+        }
+        val heroSkinHashes = heroSkins.flatMap { listOf(it.hashFile, it.altHashFile) }.toSet()
         val audioHashes = catalog.items
             .filter { it.isAudio }
             .flatMap { listOf(it.hashFile, it.altHashFile) }
@@ -84,9 +88,19 @@ object ApkPatcher {
         for ((hash, file) in customFiles) {
             val bytes = file.readBytes()
             overrides["assets/$hash"] = bytes
-            modifiedHashes.add(hash)
+            if (hash !in heroSkinHashes) modifiedHashes.add(hash)
             if (audioHashes.contains(hash) || hash.endsWith(".mp3")) {
                 noCompressAssets.add("assets/$hash")
+            }
+        }
+
+        for (hash in heroSkinHashes) {
+            val path = "assets/$hash"
+            noCompressAssets.add(path)
+            if (path !in overrides) {
+                overrides[path] = checkNotNull(catalog.readCurrentAssetBytes(hash)) {
+                    "Missing original artwork for hero skin file $hash."
+                }
             }
         }
 
@@ -137,7 +151,7 @@ object ApkPatcher {
         }
 
         // 3. Inject LoadingLayer Skin Shield + BGM Hook (exact parity with PC ApkBuilder.cs)
-        if (modifiedHashes.isNotEmpty() || bgmMode != BgmPlaybackMode.PURE_ASSET_ONLY) {
+        if (heroSkins.isNotEmpty() || modifiedHashes.isNotEmpty() || bgmMode != BgmPlaybackMode.PURE_ASSET_ONLY) {
             if (modifiedHashes.isNotEmpty()) {
                 log(
                     L10n.t(
@@ -153,7 +167,8 @@ object ApkPatcher {
                 modifiedHashes.toList(),
                 bgmMode,
                 luaTrackPaths,
-                volumePercent
+                volumePercent,
+                heroSkins
             )
             overrides["assets/$LOADING_LAYER_HASH"] = patchedLua.toByteArray(Charsets.UTF_8)
         }
@@ -456,7 +471,8 @@ object ApkPatcher {
         modifiedHashes: List<String>,
         mode: BgmPlaybackMode,
         trackPaths: List<String>,
-        volumePercent: Int
+        volumePercent: Int,
+        heroSkins: List<AssetItem>
     ): String {
         var lua = originalLua
         val shieldSnippet = if (modifiedHashes.isNotEmpty()) {
@@ -624,7 +640,15 @@ object ApkPatcher {
 	end)"""
         } else ""
 
-        val replacement = "function LoadingLayer:loadAfterLua()$shieldSnippet\n\trequire \"script/Require\"\n\trequire \"script/ui/Require\"\n\trequire \"script/model/Require\"$bgmSnippet\nend"
+        val skinSnippet = if (heroSkins.isEmpty()) "" else buildString {
+            append("\n\tif XmlCharacter then")
+            for (hero in heroSkins) {
+                val id = hero.id.toInt()
+                append("\n\t\tif XmlCharacter[$id] then XmlCharacter[$id].body = \"${hero.skinFile}\" end")
+            }
+            append("\n\tend")
+        }
+        val replacement = "function LoadingLayer:loadAfterLua()$shieldSnippet\n\trequire \"script/Require\"\n\trequire \"script/ui/Require\"\n\trequire \"script/model/Require\"$skinSnippet$bgmSnippet\nend"
         return lua.replace(anchor, replacement)
     }
 }
