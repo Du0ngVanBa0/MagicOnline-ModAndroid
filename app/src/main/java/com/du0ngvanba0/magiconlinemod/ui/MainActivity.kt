@@ -36,7 +36,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -66,7 +65,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
@@ -431,15 +429,11 @@ private fun MainShell(versionName: String) {
 @Composable
 private fun NotificationsSheet(state: AppState) {
     val colors = MaterialTheme.colorScheme
-    val palette = AppColors.extra
-    val accent = Color(0xFF315CDA)
-    val actionColor = if (palette.isDark) Color(0xFFA1B8FF) else accent
-    val sheetSurface = if (palette.isDark) Color(0xFF1B2337) else colors.surface
-    val actionColors = ButtonDefaults.textButtonColors(contentColor = actionColor)
     ModalBottomSheet(
         onDismissRequest = { state.showNotifications = false },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = sheetSurface,
+        containerColor = colors.surface,
+        contentColor = colors.onSurface,
         tonalElevation = 0.dp
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
@@ -475,11 +469,11 @@ private fun NotificationsSheet(state: AppState) {
                         ) {
                             Box(
                                 Modifier.padding(end = 10.dp).size(7.dp).clip(CircleShape)
-                                    .background(if (unread) accent else colors.outlineVariant)
+                                    .background(if (unread) colors.primary else colors.outlineVariant)
                             )
                             Column(Modifier.weight(1f)) {
                                 Text(notification.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                                Text(notification.date, fontSize = 11.sp, color = AppColors.extra.textMuted)
+                                Text(notification.date, fontSize = 11.sp, color = colors.onSurfaceVariant)
                                 Text(
                                     notification.body,
                                     fontSize = 12.sp,
@@ -498,10 +492,10 @@ private fun NotificationsSheet(state: AppState) {
                 Modifier.fillMaxWidth().padding(vertical = 5.dp),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                TextButton(onClick = { state.markAllRead() }, enabled = state.unreadCount > 0, colors = actionColors) {
+                TextButton(onClick = { state.markAllRead() }, enabled = state.unreadCount > 0) {
                     Text(L10n.t("Đánh dấu đã đọc", "Mark all read"))
                 }
-                TextButton(onClick = { state.showNotifications = false }, colors = actionColors) {
+                TextButton(onClick = { state.showNotifications = false }) {
                     Text(L10n.t("Đóng", "Close"))
                 }
             }
