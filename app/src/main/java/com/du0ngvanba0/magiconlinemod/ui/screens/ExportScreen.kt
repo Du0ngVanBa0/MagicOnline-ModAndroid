@@ -1,8 +1,14 @@
 package com.du0ngvanba0.magiconlinemod.ui.screens
 
+import android.Manifest
+import android.app.DownloadManager
+import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.provider.DocumentsContract
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -16,6 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -36,6 +43,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import com.du0ngvanba0.magiconlinemod.core.ApkPatcher
 import com.du0ngvanba0.magiconlinemod.core.AppHolder
 import com.du0ngvanba0.magiconlinemod.core.BgmPlaybackMode
@@ -61,6 +69,8 @@ fun ExportScreen(state: AppState, onCheckUpdate: () -> Unit) {
     var showPermDialog by remember { mutableStateOf(false) }
     var confirmReset by remember { mutableStateOf(false) }
 
+    val exportDirectory = lastExport?.publishedApk?.directoryPath ?: ApkPatcher.publicDownloadPath(ctx)
+
     val modTick = state.modVersion
     val modCount = remember(modTick) { cat.getModifiedCount() }
     val bgmMode = remember(modTick) { cat.getBgmMode() }
@@ -82,6 +92,41 @@ fun ExportScreen(state: AppState, onCheckUpdate: () -> Unit) {
             return
         }
         RemoteSync.launchApkInstaller(ctx, res.installFile)
+    }
+
+    fun startExport() {
+        if (building) return
+        building = true
+        lastExport = null
+        buildLog = L10n.t("Bắt đầu quá trình đóng gói APK...", "Starting APK build...")
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    ApkPatcher.buildAndSignApk(ctx, cat, cat.getBgmMode(), cat.getPlaylist(), cat.getBgmVolume()) { msg ->
+                        scope.launch(Dispatchers.Main) {
+                            buildLog = if (buildLog.isEmpty()) msg else "$buildLog\n$msg"
+                        }
+                    }
+                }
+            }.onSuccess { res ->
+                building = false
+                lastExport = res
+                res.publishedApk?.let { output ->
+                    val directory = output.directoryPath ?: return@let
+                    val path = output.displayName?.let { "$directory/$it" } ?: directory
+                    buildLog += "\n" + L10n.t("Đã lưu tại: $path", "Saved at: $path")
+                }
+                installExport(res)
+            }.onFailure { err ->
+                building = false
+                buildLog += "\nERROR: ${err.message ?: err.javaClass.simpleName}"
+            }
+        }
+    }
+
+    val requestDownloadPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        // A private copy is still available for installation if the user declines shared storage access.
+        startExport()
     }
 
     val bgmLabel = when (bgmMode) {
@@ -111,30 +156,12 @@ fun ExportScreen(state: AppState, onCheckUpdate: () -> Unit) {
             Spacer(Modifier.height(12.dp))
             Button(
                 onClick = {
-                    if (building) return@Button
-                    building = true
-                    lastExport = null
-                    buildLog = L10n.t("Bắt đầu quá trình đóng gói APK...", "Starting APK build...")
-                    scope.launch {
-                        runCatching {
-                            withContext(Dispatchers.IO) {
-                                ApkPatcher.buildAndSignApk(ctx, cat, cat.getBgmMode(), cat.getPlaylist(), cat.getBgmVolume()) { msg ->
-                                    scope.launch(Dispatchers.Main) {
-                                        buildLog = if (buildLog.isEmpty()) msg else "$buildLog\n$msg"
-                                    }
-                                }
-                            }
-                        }.onSuccess { res ->
-                            building = false
-                            lastExport = res
-                            if (res.savedToDownloads) {
-                                buildLog += "\n" + L10n.t("Đã lưu tại: Downloads/MagicOnlineMod/${res.publicDisplayName}", "Saved at: Downloads/MagicOnlineMod/${res.publicDisplayName}")
-                            }
-                            installExport(res)
-                        }.onFailure { err ->
-                            building = false
-                            buildLog += "\nERROR: ${err.message ?: err.javaClass.simpleName}"
-                        }
+                    if (Build.VERSION.SDK_INT in Build.VERSION_CODES.M..Build.VERSION_CODES.P &&
+                        ContextCompat.checkSelfPermission(ctx, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+                    ) {
+                        requestDownloadPermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                    } else {
+                        startExport()
                     }
                 },
                 enabled = !building,
@@ -147,6 +174,50 @@ fun ExportScreen(state: AppState, onCheckUpdate: () -> Unit) {
             if (building) {
                 Spacer(Modifier.height(10.dp))
                 LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+
+            Spacer(Modifier.height(10.dp))
+            OutlinedButton(
+                onClick = {
+                    if (!openExportFolder(ctx, exportDirectory)) {
+                        Toast.makeText(
+                            ctx,
+                            L10n.t("Hãy mở $exportDirectory trong ứng dụng Tệp.", "Open $exportDirectory in your Files app."),
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                },
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(L10n.t("Nơi xuất", "Export location"), fontWeight = FontWeight.SemiBold)
+            }
+            SelectionContainer {
+                Text(
+                    if (exportDirectory.startsWith('/')) exportDirectory
+                    else L10n.t("Bộ nhớ trong / $exportDirectory", "Internal storage / $exportDirectory"),
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            lastExport?.let { res ->
+                val output = res.publishedApk
+                Text(
+                    when {
+                        output == null -> L10n.t(
+                            "Chưa lưu được APK vào thư mục trên. Bạn vẫn có thể cài bản vừa tạo trong ứng dụng.",
+                            "Could not save the APK to that folder. You can still install the build from the app."
+                        )
+                        output.directoryPath == null -> L10n.t(
+                            "Đã lưu APK, nhưng Android chưa cung cấp vị trí chính xác của tệp.",
+                            "The APK was saved, but Android did not report its exact location."
+                        )
+                        output.displayName != null -> L10n.t("APK vừa xuất: ${output.displayName}", "Latest APK: ${output.displayName}")
+                        else -> L10n.t("Đã lưu APK vào thư mục trên.", "The APK was saved to the folder above.")
+                    },
+                    fontSize = 12.sp,
+                    color = if (output?.directoryPath != null) MaterialTheme.colorScheme.onSurfaceVariant else AppColors.extra.warning
+                )
             }
 
             lastExport?.let { res ->
@@ -240,4 +311,41 @@ fun ExportScreen(state: AppState, onCheckUpdate: () -> Unit) {
             dismissButton = { TextButton(onClick = { confirmReset = false }) { Text(L10n.t("Hủy", "Cancel")) } }
         )
     }
+}
+
+private fun openExportFolder(context: Context, directoryPath: String): Boolean {
+    val folderUri = directoryPath.takeUnless { it.startsWith('/') }?.let {
+        DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:$it")
+    }
+    val intents = buildList {
+        if (folderUri != null) {
+            add(Intent(Intent.ACTION_VIEW).setDataAndType(folderUri, DocumentsContract.Document.MIME_TYPE_DIR))
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            // Some older file managers use their own directory scheme.
+            val folder = ApkPatcher.legacyDownloadFolder()
+            val target = if (folder.isDirectory) folder else folder.parentFile ?: folder
+            val directoryUri = Uri.Builder().scheme("directory").path(target.absolutePath).build()
+            add(Intent(Intent.ACTION_VIEW).setDataAndType(directoryUri, "resource/folder"))
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            add(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+                if (folderUri != null) putExtra(DocumentsContract.EXTRA_INITIAL_URI, folderUri)
+            })
+        }
+        add(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS))
+    }
+    for (intent in intents) {
+        try {
+            context.startActivity(intent)
+            return true
+        } catch (_: ActivityNotFoundException) {
+            continue
+        } catch (_: SecurityException) {
+            continue
+        }
+    }
+    return false
 }

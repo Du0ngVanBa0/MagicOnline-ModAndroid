@@ -1,5 +1,6 @@
 package com.du0ngvanba0.magiconlinemod.core
 
+import android.app.DownloadManager
 import android.content.ContentValues
 import android.content.Context
 import android.os.Build
@@ -11,6 +12,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.FilterOutputStream
+import java.io.IOException
 import java.io.OutputStream
 import java.security.KeyFactory
 import java.security.MessageDigest
@@ -28,14 +30,34 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 
-data class ExportResult(
-    val installFile: File,
-    val publicDisplayName: String,
-    val savedToDownloads: Boolean
-)
+data class PublishedApk(val displayName: String?, val directoryPath: String?)
+
+data class ExportResult(val installFile: File, val publishedApk: PublishedApk?)
 
 object ApkPatcher {
     private const val LOADING_LAYER_HASH = "39bab44c44a1fb2dea723e21ad085a95"
+    private const val DOWNLOAD_FOLDER = "MagicOnlineMod"
+    private const val APK_MIME_TYPE = "application/vnd.android.package-archive"
+    private const val EXPORT_PREFS = "apk_exports"
+    private const val LAST_DIRECTORY = "last_public_directory"
+    private val downloadRelativePath = "${Environment.DIRECTORY_DOWNLOADS}/$DOWNLOAD_FOLDER"
+
+    @Suppress("DEPRECATION")
+    fun legacyDownloadFolder(): File =
+        File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), DOWNLOAD_FOLDER)
+
+    @Suppress("DEPRECATION")
+    fun publicDownloadPath(context: Context): String =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            exportPreferences(context).getString(LAST_DIRECTORY, null) ?: downloadRelativePath
+        } else {
+            val folder = legacyDownloadFolder().absolutePath
+            val root = Environment.getExternalStorageDirectory().absolutePath.trimEnd('/') + "/"
+            folder.removePrefix(root)
+        }
+
+    private fun exportPreferences(context: Context) =
+        context.getSharedPreferences(EXPORT_PREFS, Context.MODE_PRIVATE)
 
     private class CountingOutputStream(out: OutputStream) : FilterOutputStream(out) {
         var count: Long = 0L
@@ -191,8 +213,8 @@ object ApkPatcher {
         unsignedFile.delete()
 
         // 6. Also save a copy into public Downloads/MagicOnlineMod/
-        log(L10n.t("[4/4] Đang lưu vào thư mục Downloads/MagicOnlineMod...", "[4/4] Saving copy to Downloads/MagicOnlineMod..."))
-        val savedPublic = copyToPublicDownloads(context, signedFile, finalName)
+        log(L10n.t("[4/4] Đang lưu vào thư mục $downloadRelativePath...", "[4/4] Saving copy to $downloadRelativePath..."))
+        val publishedApk = copyToPublicDownloads(context, signedFile)
         log(
             L10n.t(
                 "HOÀN TẤT! File APK đã sẵn sàng cài đặt: $finalName",
@@ -200,11 +222,7 @@ object ApkPatcher {
             )
         )
 
-        return ExportResult(
-            installFile = signedFile,
-            publicDisplayName = finalName,
-            savedToDownloads = savedPublic
-        )
+        return ExportResult(installFile = signedFile, publishedApk = publishedApk)
     }
 
     private fun repackAlignedApk(
@@ -436,33 +454,59 @@ object ApkPatcher {
     private fun derNull(): ByteArray = byteArrayOf(0x05, 0x00)
     private fun derOid(vararg raw: Int): ByteArray = derTag(0x06, raw.map { it.toByte() }.toByteArray())
 
-    private fun copyToPublicDownloads(context: Context, src: File, displayName: String): Boolean {
+    private fun copyToPublicDownloads(context: Context, src: File): PublishedApk? {
         return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val values = ContentValues().apply {
-                    put(MediaStore.Downloads.DISPLAY_NAME, displayName)
-                    put(MediaStore.Downloads.MIME_TYPE, "application/vnd.android.package-archive")
-                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/MagicOnlineMod")
+                    put(MediaStore.Downloads.DISPLAY_NAME, src.name)
+                    put(MediaStore.Downloads.MIME_TYPE, APK_MIME_TYPE)
+                    put(MediaStore.Downloads.RELATIVE_PATH, downloadRelativePath)
                     put(MediaStore.Downloads.IS_PENDING, 1)
                 }
                 val resolver = context.contentResolver
-                val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return false
-                resolver.openOutputStream(uri)?.use { out ->
-                    src.inputStream().use { inp -> inp.copyTo(out, 131072) }
+                val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                val uri = resolver.insert(collection, values) ?: return null
+                try {
+                    val output = resolver.openOutputStream(uri) ?: throw IOException("Cannot open exported APK")
+                    output.use { out -> src.inputStream().use { inp -> inp.copyTo(out, 131072) } }
+                    val published = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
+                    if (resolver.update(uri, published, null, null) != 1) {
+                        throw IOException("Cannot publish exported APK")
+                    }
+                } catch (e: Exception) {
+                    runCatching { resolver.delete(uri, null, null) }
+                    throw e
                 }
-                values.clear()
-                values.put(MediaStore.Downloads.IS_PENDING, 0)
-                resolver.update(uri, values, null, null)
-                true
+                // Read the published location and any filename suffix added by the provider.
+                val columns = arrayOf(MediaStore.Downloads.DISPLAY_NAME, MediaStore.Downloads.RELATIVE_PATH)
+                val published = runCatching {
+                    resolver.query(uri, columns, null, null, null)?.use { cursor ->
+                        if (!cursor.moveToFirst()) return@use null
+                        val path = cursor.getString(1)?.trimEnd('/')?.takeIf { it.isNotBlank() }
+                        PublishedApk(cursor.getString(0), path)
+                    }
+                }.getOrNull() ?: PublishedApk(null, null)
+                published.directoryPath?.let {
+                    exportPreferences(context).edit().putString(LAST_DIRECTORY, it).apply()
+                }
+                published
             } else {
-                @Suppress("DEPRECATION")
-                val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "MagicOnlineMod")
+                val dir = legacyDownloadFolder()
                 dir.mkdirs()
-                src.copyTo(File(dir, displayName), overwrite = true)
-                true
+                val exported = src.copyTo(File(dir, src.name), overwrite = true)
+                // Older Downloads apps list files registered with DownloadManager.
+                runCatching {
+                    val downloads = context.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
+                    @Suppress("DEPRECATION")
+                    downloads?.addCompletedDownload(
+                        exported.name, DOWNLOAD_FOLDER, false, APK_MIME_TYPE,
+                        exported.absolutePath, exported.length(), false
+                    )
+                }
+                PublishedApk(exported.name, publicDownloadPath(context))
             }
-        } catch (_: Throwable) {
-            false
+        } catch (_: Exception) {
+            null
         }
     }
 
