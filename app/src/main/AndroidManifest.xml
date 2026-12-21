@@ -50,5 +50,9 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
+        <receiver
+            android:name=".core.InstallResultReceiver"
+            android:exported="false" />
+
     </application>
 </manifest>

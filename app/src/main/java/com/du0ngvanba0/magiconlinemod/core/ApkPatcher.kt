@@ -3,6 +3,7 @@ package com.du0ngvanba0.magiconlinemod.core
 import android.app.DownloadManager
 import android.content.ContentValues
 import android.content.Context
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
@@ -30,7 +31,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 
-data class PublishedApk(val displayName: String?, val directoryPath: String?)
+data class PublishedApk(val displayName: String?, val directoryPath: String?, val contentUri: Uri? = null)
 
 data class ExportResult(val installFile: File, val publishedApk: PublishedApk?)
 
@@ -483,9 +484,9 @@ object ApkPatcher {
                     resolver.query(uri, columns, null, null, null)?.use { cursor ->
                         if (!cursor.moveToFirst()) return@use null
                         val path = cursor.getString(1)?.trimEnd('/')?.takeIf { it.isNotBlank() }
-                        PublishedApk(cursor.getString(0), path)
+                        PublishedApk(cursor.getString(0), path, uri)
                     }
-                }.getOrNull() ?: PublishedApk(null, null)
+                }.getOrNull() ?: PublishedApk(null, null, uri)
                 published.directoryPath?.let {
                     exportPreferences(context).edit().putString(LAST_DIRECTORY, it).apply()
                 }
@@ -503,7 +504,7 @@ object ApkPatcher {
                         exported.absolutePath, exported.length(), false
                     )
                 }
-                PublishedApk(exported.name, publicDownloadPath(context))
+                PublishedApk(exported.name, publicDownloadPath(context), Uri.fromFile(exported))
             }
         } catch (_: Exception) {
             null

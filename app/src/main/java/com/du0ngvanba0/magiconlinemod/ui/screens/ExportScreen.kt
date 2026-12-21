@@ -91,7 +91,7 @@ fun ExportScreen(state: AppState, onCheckUpdate: () -> Unit) {
             showPermDialog = true
             return
         }
-        RemoteSync.launchApkInstaller(ctx, res.installFile)
+        RemoteSync.launchApkInstaller(ctx, res.installFile, res.publishedApk?.contentUri)
     }
 
     fun startExport() {

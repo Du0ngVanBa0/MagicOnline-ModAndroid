@@ -1,11 +1,15 @@
 package com.du0ngvanba0.magiconlinemod.core
 
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInstaller
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import androidx.core.content.FileProvider
 import org.json.JSONArray
 import org.json.JSONObject
@@ -302,21 +306,56 @@ object RemoteSync {
         }
     }
 
-    fun launchApkInstaller(context: Context, apkFile: File) {
-        try {
-            val uri: Uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apkFile)
-            } else {
-                val extDir = context.externalCacheDir ?: context.cacheDir
-                val shareFile = if (apkFile.parentFile?.absolutePath == extDir.absolutePath) {
-                    apkFile
-                } else {
-                    File(extDir, apkFile.name).also { dst ->
-                        apkFile.copyTo(dst, overwrite = true)
+    fun launchApkInstaller(context: Context, apkFile: File, publicUri: Uri? = null) {
+        val appCtx = context.applicationContext
+        Thread {
+            val sessionOk = runCatching {
+                val pi = appCtx.packageManager.packageInstaller
+                val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+                val sessionId = pi.createSession(params)
+                pi.openSession(sessionId).use { session ->
+                    session.openWrite("base.apk", 0, apkFile.length()).use { out ->
+                        apkFile.inputStream().use { inp -> inp.copyTo(out, 131072) }
+                        session.fsync(out)
                     }
+                    val cbIntent = Intent(appCtx, InstallResultReceiver::class.java).apply {
+                        setPackage(appCtx.packageName)
+                    }
+                    val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
+                    val piSender = PendingIntent.getBroadcast(appCtx, sessionId, cbIntent, flags)
+                    session.commit(piSender.intentSender)
                 }
-                shareFile.setReadable(true, false)
-                Uri.fromFile(shareFile)
+                true
+            }.getOrDefault(false)
+
+            if (!sessionOk) {
+                Handler(Looper.getMainLooper()).post {
+                    launchApkInstallerFallback(appCtx, apkFile, publicUri)
+                }
+            }
+        }.start()
+    }
+
+    private fun launchApkInstallerFallback(context: Context, apkFile: File, publicUri: Uri?) {
+        try {
+            val uri: Uri = when {
+                publicUri != null && publicUri.scheme == "content" -> publicUri
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.N -> {
+                    val extDir = context.externalCacheDir ?: context.cacheDir
+                    val shareFile = File(extDir, apkFile.name).also { dst ->
+                        if (apkFile.absolutePath != dst.absolutePath) apkFile.copyTo(dst, overwrite = true)
+                    }
+                    FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", shareFile)
+                }
+                else -> {
+                    val extDir = context.externalCacheDir ?: context.cacheDir
+                    val shareFile = File(extDir, apkFile.name).also { dst ->
+                        if (apkFile.absolutePath != dst.absolutePath) apkFile.copyTo(dst, overwrite = true)
+                    }
+                    shareFile.setReadable(true, false)
+                    Uri.fromFile(shareFile)
+                }
             }
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, "application/vnd.android.package-archive")
