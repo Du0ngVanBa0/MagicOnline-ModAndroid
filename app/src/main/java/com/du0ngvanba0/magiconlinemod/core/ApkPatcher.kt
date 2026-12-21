@@ -37,7 +37,33 @@ data class ExportResult(val installFile: File, val publishedApk: PublishedApk?)
 
 object ApkPatcher {
     private const val LOADING_LAYER_HASH = "39bab44c44a1fb2dea723e21ad085a95"
+    private const val GAME_PACKAGE = "zhenshi.rigou.on"
+    private const val MODKEY_SHA256_HEX = "2b5a4a617e18c78a6ea21b3034873b7ea92228de591e9bddcc91989e93dd3b44"
     private const val DOWNLOAD_FOLDER = "MagicOnlineMod"
+
+    fun hasConflictingInstalledGame(context: Context): Boolean {
+        return try {
+            val pm = context.packageManager
+            val md = java.security.MessageDigest.getInstance("SHA-256")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val info = pm.getPackageInfo(GAME_PACKAGE, android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES)
+                val sigs = info.signingInfo?.apkContentsSigners ?: return false
+                sigs.none { sig ->
+                    md.digest(sig.toByteArray()).joinToString("") { "%02x".format(it) } == MODKEY_SHA256_HEX
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                val info = pm.getPackageInfo(GAME_PACKAGE, android.content.pm.PackageManager.GET_SIGNATURES)
+                @Suppress("DEPRECATION")
+                val sigs = info.signatures ?: return false
+                sigs.none { sig ->
+                    md.digest(sig.toByteArray()).joinToString("") { "%02x".format(it) } == MODKEY_SHA256_HEX
+                }
+            }
+        } catch (_: Throwable) {
+            false
+        }
+    }
     private const val APK_MIME_TYPE = "application/vnd.android.package-archive"
     private const val EXPORT_PREFS = "apk_exports"
     private const val LAST_DIRECTORY = "last_public_directory"

@@ -307,6 +307,9 @@ object RemoteSync {
     }
 
     fun launchApkInstaller(context: Context, apkFile: File, publicUri: Uri? = null) {
+        if (context is android.app.Activity) {
+            InstallResultReceiver.setHostActivity(context)
+        }
         val appCtx = context.applicationContext
         Thread {
             val sessionOk = runCatching {
@@ -340,7 +343,6 @@ object RemoteSync {
     private fun launchApkInstallerFallback(context: Context, apkFile: File, publicUri: Uri?) {
         try {
             val uri: Uri = when {
-                publicUri != null && publicUri.scheme == "content" -> publicUri
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.N -> {
                     val extDir = context.externalCacheDir ?: context.cacheDir
                     val shareFile = File(extDir, apkFile.name).also { dst ->
@@ -348,6 +350,7 @@ object RemoteSync {
                     }
                     FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", shareFile)
                 }
+                publicUri != null && publicUri.scheme == "file" -> publicUri
                 else -> {
                     val extDir = context.externalCacheDir ?: context.cacheDir
                     val shareFile = File(extDir, apkFile.name).also { dst ->

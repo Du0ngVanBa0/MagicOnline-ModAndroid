@@ -67,6 +67,7 @@ fun ExportScreen(state: AppState, onCheckUpdate: () -> Unit) {
     var buildLog by remember { mutableStateOf(L10n.t("Sẵn sàng đóng gói trực tiếp trên điện thoại.", "Ready to build directly on Android.")) }
     var lastExport by remember { mutableStateOf<ExportResult?>(null) }
     var showPermDialog by remember { mutableStateOf(false) }
+    var showConflictDialog by remember { mutableStateOf(false) }
     var confirmReset by remember { mutableStateOf(false) }
 
     val exportDirectory = lastExport?.publishedApk?.directoryPath ?: ApkPatcher.publicDownloadPath(ctx)
@@ -87,6 +88,10 @@ fun ExportScreen(state: AppState, onCheckUpdate: () -> Unit) {
     }
 
     fun installExport(res: ExportResult) {
+        if (ApkPatcher.hasConflictingInstalledGame(ctx)) {
+            showConflictDialog = true
+            return
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !ctx.packageManager.canRequestPackageInstalls()) {
             showPermDialog = true
             return
@@ -276,6 +281,32 @@ fun ExportScreen(state: AppState, onCheckUpdate: () -> Unit) {
                 }
             }
         }
+    }
+
+    if (showConflictDialog) {
+        AlertDialog(
+            onDismissRequest = { showConflictDialog = false },
+            title = { Text(L10n.t("Cần gỡ bản Magic Online cũ", "Uninstall Existing Magic Online")) },
+            text = {
+                Text(
+                    L10n.t(
+                        "Máy đang cài bản Magic Online gốc (hoặc bản ký khác chữ ký). Android không cho cài đè khác chữ ký nên sẽ báo 'App not installed'. Hãy gỡ bản cũ 1 lần, sau đó bấm 'CÀI ĐẶT GAME MOD NGAY' lại là xong!",
+                        "Your device already has an official or differently-signed Magic Online app installed. Android blocks overwriting across different signatures ('App not installed'). Uninstall the old app once, then tap 'INSTALL MODDED GAME NOW' again!"
+                    )
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    showConflictDialog = false
+                    runCatching {
+                        ctx.startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:zhenshi.rigou.on")))
+                    }
+                }) { Text(L10n.t("Gỡ bản cũ ngay", "Uninstall Old App")) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showConflictDialog = false }) { Text(L10n.t("Đóng", "Close")) }
+            }
+        )
     }
 
     if (showPermDialog) {
