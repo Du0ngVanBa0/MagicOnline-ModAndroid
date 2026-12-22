@@ -1,4 +1,10 @@
 ﻿Category	Id	Star	Name	SubType	RelPath	HashFile	AltRelPath	AltHashFile	ExpectSize	Notes
+NhanVat	10710162	7	Sakura Mavis	sakura_mavis.png	images/bigFace/sakura_mavis.png	ac34f65c53710f68e90f2c7e46ef265e	images/face/sakura_mavis.png	feb44985c4e446fcd2068fa0ada44bad	540x750|100x100	body=sakura_mavis.png
+NhanVat	10610162	6	Sakura Mavis	sakura_mavis6.png	images/bigFace/sakura_mavis6.png	3dea106e07d1e2575481a2c70eaf3b38	images/face/sakura_mavis6.png	fdd8f84a83d63674339d09f0d0670c34	540x750|100x100	body=sakura_mavis6.png
+NhanVat	10510162	5	Sakura Mavis	sakura_mavis5.png	images/bigFace/sakura_mavis5.png	8779f20aced26fb38b1b19ccbcaa6bc6	images/face/sakura_mavis5.png	57887823a9be875145de912f43360db4	540x750|100x100	body=sakura_mavis5.png
+NhanVat	10710163	7	Sakura Erza	sakura_erza7.png	images/bigFace/sakura_erza7.png	56f44ab2af696285acf1af728dc0c0b5	images/face/sakura_erza7.png	196e29670dfe6f7442519fff4fcceb22	540x750|100x100	body=sakura_erza7.png
+NhanVat	10610163	6	Sakura Erza	sakura_erza6.png	images/bigFace/sakura_erza6.png	01b0582872dfda45568b3f3f51ba6f91	images/face/sakura_erza6.png	42f5c86fb1ca8ee6d631bf32e275073c	540x750|100x100	body=sakura_erza6.png
+NhanVat	10510163	5	Sakura Erza	sakura_erza.png	images/bigFace/sakura_erza.png	11f832c9fe1513cbf34397c899957a6f	images/face/sakura_erza.png	8999624b06f1975a57f82bec33814d96	540x750|100x100	body=sakura_erza.png
 NhanVat	10710134	7	Misaki	misaki.png	images/bigFace/misaki.png	d99c6c4545208451a2e7b276288a4ee2	images/face/misaki.png	57b768ccf62c44d321afd33365893a23	540x750|100x100	body=misaki.png
 NhanVat	10610134	6	Misaki	misaki.png	images/bigFace/misaki.png	d99c6c4545208451a2e7b276288a4ee2	images/face/misaki.png	57b768ccf62c44d321afd33365893a23	540x750|100x100	body=misaki.png
 NhanVat	10510134	5	Misaki	misaki.png	images/bigFace/misaki.png	d99c6c4545208451a2e7b276288a4ee2	images/face/misaki.png	57b768ccf62c44d321afd33365893a23	540x750|100x100	body=misaki.png
@@ -532,6 +538,9 @@ KhungSao	xingxing.png	0	Sao sang	Khung	images/xingxing.png	5fe028b5321b9591044dc
 KhungSao	xingxing_an.png	0	Sao toi	Khung	images/xingxing_an.png	0174996b7a2850df9f2d237a6434e7ac			auto	
 KhungSao	redQuan.png	0	Vong tron cap	Khung	images/redQuan.png	318ee31f1743a9d252adacdee0b3f838			auto	
 KhungSao	spr51.png	0	Khung manh	Khung	images/spr51.png	edc6c6a9d8fd9708822c42f9fe8819f6			auto	
+TrangBi	11160002	7	Celestial Key	11160002.png	images/bigEquip/11160002.png	2a611fbb52ad2dac10fae8753c0d82fc			100x100	hpBase=8000
+TrangBi	11260002	7	Divine Dragon Spear	11260002.png	images/bigEquip/11260002.png	b20394773eebed203c154d092055a67c			100x100	attBase=1600
+TrangBi	11360002	7	Seraph Aegis	11360002.png	images/bigEquip/11360002.png	7d173f49b330cbf24131186a63f96a6b			100x100	defBase=480
 TrangBi	11110001	2	Scarf	11110001.png	images/bigEquip/11110001.png	3331ae55b0441c8d22e52ecfaac86f29			159x159	
 TrangBi	11110002	2	Wing glasses	11110002.png	images/bigEquip/11110002.png	0601da7ce5e42dc414b8b931228149a0			159x159	
 TrangBi	11110003	2	Light pen	11110003.png	images/bigEquip/11110003.png	5e336b45077cc5b6eccd0ded93cb1e5b			159x159	

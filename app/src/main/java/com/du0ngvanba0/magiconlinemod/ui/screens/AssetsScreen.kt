@@ -146,7 +146,7 @@ fun AssetsScreen(state: AppState) {
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        L10n.t("Kho Ảnh Mod Tham Khảo (289+ skin)", "Mod Skin Gallery (289+ skins)"),
+                        L10n.t("Kho Ảnh Mod Tham Khảo (299+ skin)", "Mod Skin Gallery (299+ skins)"),
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
