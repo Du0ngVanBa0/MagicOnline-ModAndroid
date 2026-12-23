@@ -358,7 +358,7 @@ object ApkPatcher {
                     .setV1SigningEnabled(true)
                     .setV2SigningEnabled(true)
                     .setV3SigningEnabled(true)
-                    .setMinSdkVersion(21)
+                    .setMinSdkVersion(11)
                     .build()
                 signer.sign()
                 return
