@@ -1,5 +1,28 @@
 # MagicOnline Mod Studio (Android)
 
+## Tải đúng file · Choose your download
+
+| Bạn dùng / Platform | File cần tải / Download |
+|---|---|
+| **Điện thoại hoặc giả lập Android** | **[MagicOnline-ModStudio-Android-v1.0.10.apk](https://github.com/Du0ngVanBa0/MagicOnline-ModAndroid/releases/download/v1.0.10/MagicOnline-ModStudio-Android-v1.0.10.apk)** — khoảng 151 MB |
+| **Máy tính Windows** | **[MagicOnline-SkinKit-v0.12.17.zip](https://github.com/Du0ngVanBa0/MagicOnline-AssetStudio/releases/download/v0.12.17/MagicOnline-SkinKit-v0.12.17.zip)** — bộ PC đầy đủ, khoảng 188 MB |
+
+### Cài trên Android
+
+1. Bấm link **`.apk`** ở trên. Tại [release Android v1.0.10](https://github.com/Du0ngVanBa0/MagicOnline-ModAndroid/releases/tag/v1.0.10), mở **Assets** và chọn đúng `MagicOnline-ModStudio-Android-v1.0.10.apk`.
+2. Mở APK vừa tải để cài; nếu Android yêu cầu, cấp quyền cài đặt cho ứng dụng đang mở file.
+3. Mở **MagicOnline Mod Studio**, chỉnh skin rồi xuất APK game trong ứng dụng. APK đã xuất nằm tại `Downloads/MagicOnlineMod/`.
+
+Đây là ứng dụng **Studio**; APK game đã mod được tạo bên trong Studio. Khi cập nhật Studio, dùng chức năng cập nhật trong app hoặc cài APK Studio mới lên bản cũ.
+
+**Không cần tải `Source code (zip)` hoặc `Source code (tar.gz)` để sử dụng.** Hai file này dành cho người muốn tự sửa/biên dịch mã nguồn.
+
+### English quick start
+
+Download **`MagicOnline-ModStudio-Android-v1.0.10.apk`**, open it and install the Studio app on your Android phone/emulator. Allow installation from the app opening the file if Android asks. Open Studio, customize your skins, then export your game APK to `Downloads/MagicOnlineMod/`. For Windows, download the **full SkinKit ZIP** linked above instead. The GitHub **Source code** archives are for developers and are not installers.
+
+---
+
 Ứng dụng mod skin, nhạc nền và tra cứu MagicOnline trực tiếp trên điện thoại Android — **không cần máy tính (PC)**, giao diện Material 3 hỗ trợ chế độ **Sáng / Tối** và đồng bộ 1:1 với bản PC & MagicDB Web.
 
 ## Tính năng chính
